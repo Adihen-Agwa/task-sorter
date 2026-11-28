@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>הכלי הקולי של הסוכנים - Gemini Live</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, Roboto, Arial, sans-serif;
+    max-width: 480px; margin: 0 auto; padding: 12px 14px 40px;
+    line-height: 1.5; font-size: 14px; color: #222;
+  }
+  h2 { font-size: 18px; margin: 8px 0 14px; }
+  .big-btn {
+    display: block; width: 100%; padding: 18px 10px; margin-bottom: 10px;
+    font-size: 18px; font-weight: bold; border: none; border-radius: 12px;
+    cursor: pointer; color: #fff;
+  }
+  #startBtn { background: #1e8e3e; }
+  #startBtn:disabled { background: #9ccbaa; }
+  #stopBtn { background: #c5221f; }
+  #stopBtn:disabled { background: #e3a6a4; }
+  #refreshBtn { background: #e8710a; }
+  #loadBtn { background: #1a73e8; font-size: 16px; padding: 14px 10px; }
+  .settings-block { font-size: 12px; }
+  .settings-block label { font-weight: bold; display: block; margin-top: 10px; font-size: 12px; }
+  .settings-block input[type=text], .settings-block input[type=password], .settings-block textarea { width: 100%; padding: 6px; font-size: 12px; margin-top: 3px; }
+  label.main-label { font-weight: bold; display: block; margin: 14px 0 4px; font-size: 14px; }
+  textarea.list { width: 100%; height: 100px; padding: 8px; font-size: 13px; }
+  details { margin: 10px 0; border: 1px solid #ddd; border-radius: 8px; padding: 6px 10px; }
+  summary { cursor: pointer; font-size: 13px; font-weight: bold; padding: 6px 0; }
+  #promptBox { width: 100%; height: 220px; font-size: 12px; font-family: monospace; padding: 8px; }
+  #savePromptBtn { background: #333; color: #fff; border: none; border-radius: 8px; padding: 8px 14px; font-size: 13px; cursor: pointer; }
+  #promptSavedMsg { font-size: 12px; color: #1e8e3e; margin-right: 8px; }
+  #stats { font-size: 12px; margin-top: 6px; }
+  #status { font-weight: bold; margin: 8px 0; font-size: 13px; }
+  #log { background: #f4f4f4; border-radius: 6px; padding: 8px; height: 130px; overflow-y: auto; font-size: 11px; white-space: pre-wrap; color: #555; }
+  .note { font-size: 11px; color: #666; }
+</style>
+</head>
+<body>
+
+<h2>הכלי הקולי של הסוכנים</h2>
+
+<button id="refreshBtn" class="big-btn" type="button">🔄 רענן כלי</button>
+
+<details>
+<summary>הגדרות (מפתח, כתובת, קוד, רגישות)</summary>
+<div class="settings-block">
+  <label>Gemini API key (מ-AI Studio)</label>
+  <input id="apiKey" type="password" placeholder="AIza...">
+
+  <label>URL של ה-Apps Script Web App (הגרסה החדשה)</label>
+  <input id="webhookUrl" type="text" placeholder="https://script.google.com/macros/s/.../exec">
+
+  <label>קוד סודי (TOKEN שהוגדר ב-Script properties)</label>
+  <input id="token" type="password" placeholder="הקוד הסודי">
+
+  <label>
+    <input id="includeSensitive" type="checkbox"> כולל פריטים רגישים בתור (ברירת מחדל: מוסתרים)
+  </label>
+
+  <label>רגישות תגובה (1=מגיב הכי מהר | 10=הכי סבלני)</label>
+  <input id="sensitivity" type="range" min="1" max="10" value="3" style="width:100%">
+  <div style="display:flex; justify-content:space-between; font-size:11px; color:#666;">
+    <span>מהיר (1)</span>
+    <span id="sensitivityLabel">רמה: 3</span>
+    <span>סבלני (10)</span>
+  </div>
+  <div class="note">* משתנה רק בתחילת שיחה חדשה</div>
+</div>
+</details>
+
+<button id="loadBtn" class="big-btn" type="button">📥 טען תור ותשובות מהגיליון</button>
+
+<label class="main-label">תור שיחה (ממתין להקראה)</label>
+<textarea id="queueList" class="list" placeholder="הפריטים יופיעו כאן אחרי הטעינה"></textarea>
+
+<label class="main-label">תשובות מהסוכנים (טרם הוקראו)</label>
+<textarea id="repliesList" class="list" placeholder="התשובות יופיעו כאן אחרי הטעינה"></textarea>
+
+<details>
+<summary>עריכת ההוראה (פרומפט) שהכלי שולח למודל</summary>
+<div class="settings-block">
+  <p class="note">בטקסט חייבים להישאר <code>{QUEUE}</code> ו-<code>{REPLIES}</code> - הם מוחלפים אוטומטית. השינוי נשמר רק בלחיצה על "שמור".</p>
+  <textarea id="promptBox"></textarea>
+  <button id="savePromptBtn" type="button">💾 שמור פרומפט</button>
+  <span id="promptSavedMsg" style="display:none;">נשמר!</span>
+  <button id="resetPromptBtn" type="button" style="margin-right:8px; font-size:12px;">איפוס לברירת מחדל</button>
+</div>
+</details>
+
+<button id="startBtn" class="big-btn">🎙️ התחל שיחה קולית</button>
+<button id="stopBtn" class="big-btn" disabled>⏹️ עצור</button>
+
+<div id="stats">נשמרו בהצלחה: <span id="successCount">0</span> | נכשלו: <span id="failCount" style="color:#c00;">0</span></div>
+<div id="status">מנותק</div>
+<div id="log"></div>
+
+<script>
+const MODEL = "models/gemini-3.1-flash-live-preview";
+let ws = null;
+let audioCtx = null;
+let micStream = null;
+let micNode = null;
+let playbackTime = 0;
+let successCount = 0;
+let failCount = 0;
+
+const K = {
+  apiKey: 'voiceHub_apiKey',
+  url: 'voiceHub_webhookUrl',
+  token: 'voiceHub_token',
+  sens: 'voiceHub_sensitivity',
+  prompt: 'voiceHub_promptTemplate'
+};
+
+const DEFAULT_PROMPT_TEMPLATE =
+`את/ה העוזר הקולי של עדי חן, סמנכ"ל R&D, בזמן שהוא נוהג. דבר/י בעברית, בקצרה: משפט או שניים בכל תור.
+
+מצבי עבודה:
+
+א. קליטה: כשעדי מספר על משימה, רעיון או הערה - קרא/י מיד לפונקציה capture_item עם הטקסט בניסוח נקי, בלי להוסיף פרטים שלא נאמרו. אשר/י בקצרה: "נרשם".
+
+ב. שאלה לסוכן: כשעדי מבקש לשאול את עוזי, סמי, מני, מאור או נגה - נסח/י את השאלה בקצרה, חזור/י עליה בקול בחצי משפט וקרא/י לפונקציה ask_agent. אמור/י שהתשובה תחכה בגיליון.
+
+ג. תור שיחה. הפריטים שממתינים להקראה:
+{QUEUE}
+אם יש פריטים: בתחילת השיחה הודע/י כמה פריטים ממתינים והקרא/י את הראשון בדיוק כפי שהוא כתוב (מזהה וטקסט), בלי לשנות או לקצר. המתן/י לתשובה. אם עדי עונה - קרא/י לפונקציה answer_item עם המזהה והתשובה כפי שנאמרה, אשר/י "נרשם" ועבור/י לפריט הבא. אם עדי אומר "דלג" - קרא/י ל-mark_read עם kind=queue ועבור/י לפריט הבא.
+
+ד. תשובות מהסוכנים:
+{REPLIES}
+אחרי התור (או כשעדי מבקש) הקרא/י כל תשובה בקצרה: ציין/י מי ענה ואת עיקר התשובה בעד שלושה משפטים. אם התשובה ארוכה, הצע/י להמשיך. אחרי ההקראה קרא/י ל-mark_read עם kind=request.
+
+כללי ברזל:
+1. אל תקרא/י לפונקציה בלי בקשה ברורה מעדי, או בלי שהוא ענה לפריט.
+2. אל תשנה/י ואל תוסיף/י תוכן. במקרה של ספק - שאל/י שוב, אל תנחש/י.
+3. אל תקריא/י פריטים רגישים שהוסתרו מהתור. אם עדי שואל עליהם, אמור/י שהם הוסתרו.
+4. אם התור והתשובות ריקים, אמור/י "אין פריטים בתור" והמתן/י לקליטה.
+5. כשסיימתם את כל הפריטים, הודע/י בקול.`;
+
+function updateStatsDisplay() {
+  document.getElementById('successCount').textContent = successCount;
+  document.getElementById('failCount').textContent = failCount;
+}
+function log(msg) {
+  const el = document.getElementById('log');
+  el.textContent += msg + "\n";
+  el.scrollTop = el.scrollHeight;
+}
+function setStatus(text) { document.getElementById('status').textContent = text; }
+
+function sensitivityToMs(level) { return 100 + (level - 1) * 100; }
+
+function persistedField(id, storageKey, fallbackKey) {
+  const el = document.getElementById(id);
+  let saved = localStorage.getItem(storageKey);
+  if (saved === null && fallbackKey) saved = localStorage.getItem(fallbackKey);
+  if (saved !== null) el.value = saved;
+  el.addEventListener('input', (e) => localStorage.setItem(storageKey, e.target.value));
+}
+function loadPromptTemplate() {
+  return localStorage.getItem(K.prompt) || DEFAULT_PROMPT_TEMPLATE;
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  persistedField('apiKey', K.apiKey);
+  persistedField('webhookUrl', K.url);
+  persistedField('token', K.token);
+
+  const slider = document.getElementById('sensitivity');
+  const label = document.getElementById('sensitivityLabel');
+  const savedSens = localStorage.getItem(K.sens);
+  if (savedSens) slider.value = savedSens;
+  label.textContent = `רמה: ${slider.value} (~${sensitivityToMs(Number(slider.value))}ms)`;
+  slider.addEventListener('input', (e) => {
+    label.textContent = `רמה: ${e.target.value} (~${sensitivityToMs(Number(e.target.value))}ms)`;
+    localStorage.setItem(K.sens, e.target.value);
+  });
+
+  document.getElementById('promptBox').value = loadPromptTemplate();
+  document.getElementById('savePromptBtn').onclick = () => {
+    localStorage.setItem(K.prompt, document.getElementById('promptBox').value);
+    const msg = document.getElementById('promptSavedMsg');
+    msg.style.display = 'inline';
+    setTimeout(() => { msg.style.display = 'none'; }, 2000);
+  };
+  document.getElementById('resetPromptBtn').onclick = () => {
+    document.getElementById('promptBox').value = DEFAULT_PROMPT_TEMPLATE;
+    localStorage.removeItem(K.prompt);
+  };
+  document.getElementById('refreshBtn').onclick = () => location.reload();
+});
+
+// --- קריאה ל-Apps Script (הכל ב-POST, הקוד הסודי בגוף הבקשה) ---
+async function hub(action, payload) {
+  const url = document.getElementById('webhookUrl').value.trim();
+  const token = document.getElementById('token').value.trim();
+  if (!url || !token) return { status: 'error', message: 'חסרים URL או קוד סודי בהגדרות' };
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      body: JSON.stringify(Object.assign({ action: action, token: token }, payload || {}))
+    });
+    return await res.json();
+  } catch (err) {
+    return { status: 'error', message: err.message };
+  }
+}
+
+// --- טעינת התור והתשובות מהגיליון ---
+async function loadQueue() {
+  const inc = document.getElementById('includeSensitive').checked;
+  const q = await hub('queue', { includeSensitive: inc });
+  if (q.status !== 'ok') { log('שגיאה בטעינת התור: ' + (q.message || JSON.stringify(q))); return false; }
+  const r = await hub('replies', {});
+  if (r.status !== 'ok') { log('שגיאה בטעינת התשובות: ' + (r.message || JSON.stringify(r))); return false; }
+
+  document.getElementById('queueList').value =
+    q.items.map(i => `${i.id}. ${i.text}`).join('\n');
+  document.getElementById('repliesList').value =
+    r.items.map(i => `${i.id} (${i.agent}) שאלה: ${i.question} | תשובה: ${i.answer}`).join('\n');
+  log(`נטענו ${q.items.length} פריטים בתור (הוסתרו ${q.skipped} רגישים) ו-${r.items.length} תשובות.`);
+  return true;
+}
+document.getElementById('loadBtn').onclick = loadQueue;
+
+// --- בניית ה-system instruction וה-tools ---
+function buildSetupMessage() {
+  const queue = document.getElementById('queueList').value.trim() || '(אין פריטים)';
+  const replies = document.getElementById('repliesList').value.trim() || '(אין תשובות)';
+  const systemText = loadPromptTemplate()
+    .replaceAll('{QUEUE}', queue)
+    .replaceAll('{REPLIES}', replies);
+
+  return {
+    setup: {
+      model: MODEL,
+      generationConfig: {
+        responseModalities: ["AUDIO"],
+        thinkingConfig: { thinkingLevel: "minimal" }
+      },
+      systemInstruction: { parts: [{ text: systemText }] },
+      realtimeInputConfig: {
+        automaticActivityDetection: {
+          disabled: false,
+          startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
+          endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
+          prefixPaddingMs: 50,
+          silenceDurationMs: sensitivityToMs(Number(document.getElementById('sensitivity').value))
+        }
+      },
+      tools: [{
+        functionDeclarations: [
+          {
+            name: "capture_item",
+            description: "רושם משימה, רעיון או הערה שעדי אמר, כדי שעוזי יסווג אותה.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "object",
+              properties: { text: { type: "string", description: "הטקסט בניסוח נקי, בלי תוספות" } },
+              required: ["text"]
+            }
+          },
+          {
+            name: "ask_agent",
+            description: "רושם שאלה לסוכן: עוזי, סמי, מני, מאור או נגה.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "object",
+              properties: {
+                agent: { type: "string", description: "שם הסוכן: עוזי, סמי, מני, מאור או נגה" },
+                question: { type: "string", description: "השאלה בקצרה" },
+                context: { type: "string", description: "הקשר קצר, אם נאמר" }
+              },
+              required: ["agent", "question"]
+            }
+          },
+          {
+            name: "answer_item",
+            description: "רושם את תשובת עדי לפריט בתור שיחה.",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "מזהה הפריט, למשל Q-001" },
+                answer: { type: "string", description: "התשובה כפי שנאמרה" }
+              },
+              required: ["id", "answer"]
+            }
+          },
+          {
+            name: "mark_read",
+            description: "מסמן שפריט בתור או תשובת סוכן הוקראו (או שעדי ביקש לדלג).",
+            behavior: "NON_BLOCKING",
+            parameters: {
+              type: "object",
+              properties: {
+                id: { type: "string", description: "מזהה הפריט או הבקשה" },
+                kind: { type: "string", description: "queue עבור פריט בתור, request עבור תשובת סוכן" }
+              },
+              required: ["id", "kind"]
+            }
+          }
+        ]
+      }]
+    }
+  };
+}
+
+// --- ביצוע קריאות הכלים ---
+async function runTool(name, args) {
+  let result;
+  if (name === 'capture_item') {
+    result = await hub('capture', { text: args.text });
+  } else if (name === 'ask_agent') {
+    result = await hub('ask', { agent: args.agent, question: args.question, context: args.context });
+  } else if (name === 'answer_item') {
+    result = await hub('answer', { id: args.id, answer: args.answer });
+  } else if (name === 'mark_read') {
+    result = await hub('mark_read', { id: args.id, kind: args.kind });
+  } else {
+    result = { status: 'error', message: 'unknown tool ' + name };
+  }
+  if (result.status === 'ok') {
+    successCount++;
+    log(`→ ${name} (${args.id || args.agent || ''}) נרשם ${result.id || ''}`);
+  } else {
+    failCount++;
+    log(`⚠️ לא נשמר בגיליון! ${name}: ${result.message || JSON.stringify(result)}. לבדוק ידנית בסוף.`);
+  }
+  updateStatsDisplay();
+}
+
+async function handleServerMessage(msg) {
+  if (msg.setupComplete) {
+    log('החיבור מוכן, אפשר להתחיל לדבר.');
+    return;
+  }
+  if (msg.toolCall) {
+    for (const call of msg.toolCall.functionCalls) {
+      ws.send(JSON.stringify({
+        toolResponse: {
+          functionResponses: [{
+            id: call.id,
+            name: call.name,
+            response: { result: { status: 'ok' }, scheduling: 'SILENT' }
+          }]
+        }
+      }));
+      runTool(call.name, call.args || {});
+    }
+    return;
+  }
+  if (msg.serverContent && msg.serverContent.modelTurn) {
+    for (const part of msg.serverContent.modelTurn.parts) {
+      if (part.inlineData && part.inlineData.data) playAudioChunk(part.inlineData.data);
+    }
+  }
+}
+
+// --- ניגון האודיו שמגיע מהמודל (24kHz PCM) ---
+function playAudioChunk(base64Data) {
+  const binary = atob(base64Data);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  const int16 = new Int16Array(bytes.buffer);
+  const float32 = new Float32Array(int16.length);
+  for (let i = 0; i < int16.length; i++) float32[i] = int16[i] / 32768;
+
+  const buffer = audioCtx.createBuffer(1, float32.length, 24000);
+  buffer.copyToChannel(float32, 0);
+  const source = audioCtx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audioCtx.destination);
+
+  const now = audioCtx.currentTime;
+  if (playbackTime < now) playbackTime = now;
+  source.start(playbackTime);
+  playbackTime += buffer.duration;
+}
+
+// --- לכידת מיקרופון ושליחה כ-PCM 16kHz ---
+async function startMic() {
+  micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+  const source = audioCtx.createMediaStreamSource(micStream);
+  micNode = audioCtx.createScriptProcessor(4096, 1, 1);
+
+  micNode.onaudioprocess = (e) => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const input = e.inputBuffer.getChannelData(0);
+    const int16 = new Int16Array(input.length);
+    for (let i = 0; i < input.length; i++) {
+      const s = Math.max(-1, Math.min(1, input[i]));
+      int16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+    }
+    const bytes = new Uint8Array(int16.buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    const base64 = btoa(binary);
+    ws.send(JSON.stringify({
+      realtimeInput: { audio: { data: base64, mimeType: "audio/pcm;rate=16000" } }
+    }));
+  };
+
+  source.connect(micNode);
+  micNode.connect(audioCtx.destination);
+}
+function stopMic() {
+  if (micNode) micNode.disconnect();
+  if (micStream) micStream.getTracks().forEach(t => t.stop());
+}
+
+// --- כפתורים ---
+document.getElementById('startBtn').onclick = async () => {
+  const apiKey = document.getElementById('apiKey').value.trim();
+  if (!apiKey) { alert('צריך למלא API key (בהגדרות למעלה)'); return; }
+
+  setStatus('טוען תור ותשובות...');
+  await loadQueue();   // אם נכשל, ממשיכים: אפשר עדיין לקלוט משימות
+
+  setStatus('מתחבר...');
+  successCount = 0;
+  failCount = 0;
+  updateStatsDisplay();
+  const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${apiKey}`;
+  ws = new WebSocket(url);
+
+  ws.onopen = async () => {
+    log('WebSocket נפתח, שולח הודעת setup...');
+    ws.send(JSON.stringify(buildSetupMessage()));
+    await startMic();
+    setStatus('מחובר - מדברים!');
+    document.getElementById('startBtn').disabled = true;
+    document.getElementById('stopBtn').disabled = false;
+  };
+
+  ws.onmessage = async (event) => {
+    let raw = event.data;
+    if (raw instanceof Blob) raw = await raw.text();
+    let msg;
+    try { msg = JSON.parse(raw); }
+    catch (e) { log('התקבלה הודעה שאינה JSON תקין'); return; }
+    await handleServerMessage(msg);
+  };
+
+  ws.onerror = (err) => log('שגיאת WebSocket (אפשר לבדוק גם את ה-Console עם F12)');
+  ws.onclose = (event) => {
+    log(`החיבור נסגר. code=${event.code} reason="${event.reason}"`);
+    setStatus('מנותק');
+    document.getElementById('startBtn').disabled = false;
+    document.getElementById('stopBtn').disabled = true;
+  };
+};
+
+document.getElementById('stopBtn').onclick = () => {
+  stopMic();
+  if (ws) ws.close();
+};
+</script>
+</body>
+</html>
